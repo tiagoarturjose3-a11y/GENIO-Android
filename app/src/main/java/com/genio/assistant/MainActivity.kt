@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
                 onBackground = Color.White,
                 onSurface = Color.White
             )) {
-                GenioScreen()
+                GenioApp()
             }
         }
     }
@@ -70,36 +70,171 @@ class MainActivity : ComponentActivity() {
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
 @Composable
-private fun GenioScreen() {
-    val messages = remember {
-        mutableStateListOf(
-            ChatMessage("Olá! Sou o GENIO. Esta é a primeira versão da minha aplicação.", false),
-            ChatMessage("A conversa já funciona localmente. A ligação à inteligência artificial será configurada numa próxima etapa.", false)
+private fun GenioApp() {
+    var accessToken by remember { mutableStateOf<String?>(null) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var isSignUp by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("A tua inteligência pessoal começa aqui.") }
+
+    if (accessToken == null) {
+        AuthScreen(
+            email = email,
+            onEmailChange = { email = it },
+            password = password,
+            onPasswordChange = { password = it },
+            isSignUp = isSignUp,
+            onToggleMode = {
+                isSignUp = !isSignUp
+                status = if (isSignUp) "Inicia sessão na tua conta." else "Cria a tua conta GENIO."
+            },
+            busy = busy,
+            status = status,
+            onSubmit = {
+                val cleanEmail = email.trim()
+                if (cleanEmail.isBlank() || password.length < 6) {
+                    status = "Introduz um email válido e uma palavra-passe com pelo menos 6 caracteres."
+                } else {
+                    busy = true
+                    status = if (isSignUp) "A criar a tua conta..." else "A iniciar sessão..."
+                    Thread {
+                        try {
+                            val result = if (isSignUp) {
+                                SupabaseApi.signUp(cleanEmail, password)
+                            } else {
+                                SupabaseApi.signIn(cleanEmail, password)
+                            }
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                accessToken = result.accessToken
+                                status = result.message
+                                busy = false
+                            }
+                        } catch (error: Exception) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                status = error.message ?: "Não foi possível concluir o pedido."
+                                busy = false
+                            }
+                        }
+                    }.start()
+                }
+            }
+        )
+    } else {
+        ChatScreen(
+            accessToken = accessToken!!,
+            onSignOut = {
+                accessToken = null
+                password = ""
+                status = "Sessão terminada neste dispositivo."
+            }
         )
     }
+}
+
+@Composable
+private fun AuthScreen(
+    email: String,
+    onEmailChange: (String) -> Unit,
+    password: String,
+    onPasswordChange: (String) -> Unit,
+    isSignUp: Boolean,
+    onToggleMode: () -> Unit,
+    busy: Boolean,
+    status: String,
+    onSubmit: () -> Unit
+) {
+    Surface(modifier = Modifier.fillMaxSize(), color = Night) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier.size(62.dp).background(Accent, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("G", color = Night, fontSize = 34.sp, fontWeight = FontWeight.Black)
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Text("GENIO", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("ASSISTENTE PESSOAL INTELIGENTE", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp)
+            Spacer(modifier = Modifier.height(30.dp))
+            Text(if (isSignUp) "Criar conta" else "Bem-vindo de volta", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(18.dp))
+            AuthField(value = email, onValueChange = onEmailChange, placeholder = "Email", secret = false)
+            Spacer(modifier = Modifier.height(12.dp))
+            AuthField(value = password, onValueChange = onPasswordChange, placeholder = "Palavra-passe (mínimo 6 caracteres)", secret = true)
+            Spacer(modifier = Modifier.height(18.dp))
+            Button(
+                onClick = onSubmit,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(if (busy) "Aguarda..." else if (isSignUp) "Criar conta" else "Iniciar sessão", color = Night, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = onToggleMode, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(if (isSignUp) "Já tenho conta — iniciar sessão" else "Ainda não tenho conta — criar", color = Accent)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(status, color = SoftText, fontSize = 12.sp)
+            Spacer(modifier = Modifier.height(18.dp))
+            Text("A tua sessão é mantida apenas enquanto a aplicação estiver aberta nesta versão.", color = SoftText, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun AuthField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    secret: Boolean
+) {
+    androidx.compose.material3.OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(placeholder) },
+        singleLine = true,
+        visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Accent,
+            focusedLabelColor = Accent,
+            cursorColor = Accent
+        )
+    )
+}
+
+@Composable
+private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
+    val messages = remember {
+        mutableStateListOf(ChatMessage("Olá! Sou o GENIO. Agora estou ligado ao teu serviço de IA.", false))
+    }
     var draft by remember { mutableStateOf("") }
+    var conversationId by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Ligação autenticada ao GENIO.") }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(modifier = Modifier.fillMaxSize().padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(46.dp).background(Accent, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.size(46.dp).background(Accent, CircleShape), contentAlignment = Alignment.Center) {
                     Text("G", color = Night, fontSize = 25.sp, fontWeight = FontWeight.Black)
                 }
                 Column(modifier = Modifier.padding(start = 12.dp)) {
                     Text("GENIO", fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text("ASSISTENTE PESSOAL", color = SoftText, fontSize = 10.sp, letterSpacing = 2.sp)
+                    Text("IA PESSOAL • ONLINE", color = Accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                Text("v0.1.0", color = SoftText, fontSize = 11.sp)
+                TextButton(onClick = onSignOut) { Text("Sair", color = SoftText) }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
-            Text("Em que posso ajudar?", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Text("O teu assistente começa aqui.", color = SoftText, fontSize = 14.sp)
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(22.dp))
+            Text("Em que posso ajudar?", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(status, color = SoftText, fontSize = 12.sp)
+            Spacer(modifier = Modifier.height(16.dp))
 
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -111,18 +246,11 @@ private fun GenioScreen() {
                         horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
                     ) {
                         Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (message.fromUser) Color(0xFF174C50) else Panel
-                            ),
+                            colors = CardDefaults.cardColors(containerColor = if (message.fromUser) Color(0xFF174C50) else Panel),
                             shape = RoundedCornerShape(18.dp),
-                            modifier = Modifier.fillMaxWidth(0.88f)
+                            modifier = Modifier.fillMaxWidth(0.9f)
                         ) {
-                            Text(
-                                message.text,
-                                modifier = Modifier.padding(14.dp),
-                                color = Color.White,
-                                fontSize = 14.sp
-                            )
+                            Text(message.text, modifier = Modifier.padding(14.dp), color = Color.White, fontSize = 14.sp)
                         }
                     }
                 }
@@ -146,13 +274,32 @@ private fun GenioScreen() {
                 )
                 Button(
                     onClick = {
-                        val text = draft.trim()
-                        if (text.isNotEmpty()) {
-                            messages.add(ChatMessage(text, true))
-                            messages.add(ChatMessage("Recebi a tua mensagem. A inteligência artificial será ligada numa próxima etapa.", false))
+                        val textToSend = draft.trim()
+                        if (textToSend.isNotEmpty() && !busy) {
+                            messages.add(ChatMessage(textToSend, true))
                             draft = ""
+                            busy = true
+                            status = "O GENIO está a pensar..."
+                            Thread {
+                                try {
+                                    val result = SupabaseApi.sendMessage(accessToken, textToSend, conversationId)
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        conversationId = result.conversationId
+                                        messages.add(ChatMessage(result.reply, false))
+                                        status = "Resposta recebida e conversa guardada."
+                                        busy = false
+                                    }
+                                } catch (error: Exception) {
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        messages.add(ChatMessage(error.message ?: "Falha ao contactar o GENIO.", false))
+                                        status = "Não foi possível obter resposta."
+                                        busy = false
+                                    }
+                                }
+                            }.start()
                         }
                     },
+                    enabled = !busy,
                     modifier = Modifier.size(44.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                     shape = CircleShape,
@@ -162,12 +309,7 @@ private fun GenioScreen() {
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "O microfone e as tarefas do telemóvel serão ativados com permissões explícitas.",
-                color = SoftText,
-                fontSize = 10.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
+            Text(if (busy) "A processar pedido..." else "As mensagens são processadas de forma segura pelo servidor.", color = SoftText, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
     }
 }
