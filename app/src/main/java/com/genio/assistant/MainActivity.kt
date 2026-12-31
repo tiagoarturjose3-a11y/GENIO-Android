@@ -121,10 +121,41 @@ private fun loadMissedCalls(context: Context): List<MissedCall> {
     return result
 }
 
+private fun openInstalledApp(context: Context, spoken: String): String? {
+    val command = spoken.lowercase(Locale.ROOT).trim()
+    val prefixes = listOf("genio abre ", "genio abrir ", "abre a aplicação ", "abrir a aplicação ", "abre aplicação ", "abrir aplicação ", "abre o ", "abre a ", "abrir o ", "abrir a ")
+    val requested = prefixes.firstOrNull { command.startsWith(it) }?.let { command.removePrefix(it).trim() } ?: return null
+    if (requested.isBlank()) return null
+    val manager = context.packageManager
+    val apps = manager.getInstalledApplications(PackageManager.GET_META_DATA)
+    val match = apps.firstOrNull { app ->
+        val label = manager.getApplicationLabel(app).toString().lowercase(Locale.ROOT)
+        label == requested || label.contains(requested)
+    } ?: return "Não encontrei a aplicação $requested instalada neste telemóvel."
+    val launch = manager.getLaunchIntentForPackage(match.packageName)
+        ?: return "A aplicação encontrada não permite abertura directa."
+    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(launch)
+    return "A abrir " + manager.getApplicationLabel(match) + "."
+}
+
 private fun runVoiceMediaCommand(context: Context, spoken: String): String? {
     val command = spoken.lowercase(Locale.ROOT).trim()
     return try {
+        openInstalledApp(context, command)?.let { return it }
         when {
+            command == "abrir definições" || command == "abre definições" || command == "abre as definições" -> {
+                context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "A abrir as definições do telemóvel."
+            }
+            command.contains("bluetooth") && (command.contains("abrir") || command.contains("abre") || command.contains("definições")) -> {
+                context.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "A abrir as definições de Bluetooth. A activação final depende do Android."
+            }
+            command.contains("wi-fi") || command.contains("wifi") -> {
+                context.startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "A abrir as definições de Wi-Fi."
+            }
             command.contains("abrir pasta") || command.contains("abre pasta") || command.contains("abrir ficheiros") || command.contains("abre ficheiros") || command.contains("gestor de ficheiros") || command.contains("downloads") || command.contains("documentos") -> {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 context.startActivity(intent)
