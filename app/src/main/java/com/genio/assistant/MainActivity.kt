@@ -624,8 +624,9 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                             if (mediaResult != null) {
                                                 status = mediaResult
                                                 val audioPermission = if (android.os.Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else Manifest.permission.READ_EXTERNAL_STORAGE
-                                                if (mediaResult.startsWith("Preciso de autorização") && currentActivity != null) {
-                                                    currentActivity.requestPermissions(arrayOf(audioPermission), 4105)
+                                                val permissionActivity = context as? Activity
+                                                if (mediaResult.startsWith("Preciso de autorização") && permissionActivity != null) {
+                                                    permissionActivity.requestPermissions(arrayOf(audioPermission), 4105)
                                                 }
                                                 speechOutput?.speak(mediaResult, TextToSpeech.QUEUE_FLUSH, null, "genio-command")
                                             } else {
