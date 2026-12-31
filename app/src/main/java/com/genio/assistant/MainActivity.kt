@@ -736,6 +736,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                     recognizer.destroy()
                                 }
                                 override fun onResults(results: Bundle?) {
+                                    voiceState = "Pronto"
                                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                                     if (!spoken.isNullOrBlank()) {
                                         if (spoken.lowercase(Locale.ROOT).contains("atender")) {
