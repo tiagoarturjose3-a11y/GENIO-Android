@@ -1,6 +1,12 @@
 package com.genio.assistant
 
 import android.os.Bundle
+import android.Manifest
+import android.app.Activity
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.telecom.TelecomManager
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -30,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -43,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -262,6 +270,10 @@ private fun AuthField(
 
 @Composable
 private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("genio_settings", Context.MODE_PRIVATE) }
+    var autoAnswer by remember { mutableStateOf(preferences.getBoolean("auto_answer", false)) }
+    var callRoleStatus by remember { mutableStateOf("Identificação de chamadas ainda não activada.") }
     val messages = remember {
         mutableStateListOf(ChatMessage("Olá! Sou o GENIO. Agora estou ligado ao teu serviço de IA.", false))
     }
@@ -287,7 +299,47 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
             Spacer(modifier = Modifier.height(22.dp))
             Text("Em que posso ajudar?", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text(status, color = SoftText, fontSize = 12.sp)
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text("CHAMADAS DO GENIO", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(callRoleStatus, color = SoftText, fontSize = 11.sp)
+                    Button(
+                        onClick = {
+                            val roles = context.getSystemService(RoleManager::class.java)
+                            if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                                context.startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+                                callRoleStatus = "Autoriza o GENIO como identificador de chamadas. Depois volta aqui."
+                            } else {
+                                callRoleStatus = "Este Android não disponibiliza a função de identificação de chamadas."
+                            }
+                            val activity = context as? Activity
+                            if (activity != null && activity.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                                activity.requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 4101)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Activar identificação de chamadas") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Atender automaticamente", color = Color.White, fontSize = 13.sp)
+                            Text("O GENIO atende chamadas recebidas quando esta opção estiver ligada.", color = SoftText, fontSize = 10.sp)
+                        }
+                        Switch(checked = autoAnswer, onCheckedChange = { enabled ->
+                            val activity = context as? Activity
+                            if (enabled && activity != null && activity.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+                                activity.requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), 4102)
+                                callRoleStatus = "Autoriza a permissão de atender chamadas e volta a activar esta opção."
+                            } else {
+                                autoAnswer = enabled
+                                preferences.edit().putBoolean("auto_answer", enabled).apply()
+                            }
+                        })
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
 
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
