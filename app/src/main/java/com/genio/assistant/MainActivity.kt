@@ -52,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -492,6 +493,28 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ligação autenticada ao GENIO.") }
     var accessibilityEnabled by remember { mutableStateOf(GenioAccessibilityService.isEnabled(context)) }
+
+    LaunchedEffect(accessToken) {
+        Thread {
+            try {
+                val (restoredConversationId, restoredMessages) = SupabaseApi.loadLatestConversation(accessToken)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    conversationId = restoredConversationId
+                    if (restoredMessages.isNotEmpty()) {
+                        messages.clear()
+                        restoredMessages.forEach { item -> messages.add(ChatMessage(item.text, item.fromUser)) }
+                        status = "Histórico recuperado. Podes continuar a conversa."
+                    } else {
+                        status = "Ligação autenticada ao GENIO. Inicia uma conversa."
+                    }
+                }
+            } catch (error: Exception) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    status = "Ligação autenticada. Não foi possível recuperar o histórico: ${error.message ?: "erro de ligação"}"
+                }
+            }
+        }.start()
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(modifier = Modifier.fillMaxSize().padding(18.dp)) {
