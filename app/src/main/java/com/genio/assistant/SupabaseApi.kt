@@ -116,14 +116,14 @@ object SupabaseApi {
     private fun request(
         path: String,
         method: String,
-        body: JSONObject,
+        body: JSONObject?,
         accessToken: String? = null
     ): JSONObject {
         val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 20000
             readTimeout = 60000
-            doOutput = true
+            doOutput = body != null
             setRequestProperty("apikey", PUBLISHABLE_KEY)
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json")
@@ -133,8 +133,10 @@ object SupabaseApi {
         }
 
         try {
-            connection.outputStream.use { output ->
-                output.write(body.toString().toByteArray(Charsets.UTF_8))
+            if (body != null) {
+                connection.outputStream.use { output ->
+                    output.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
             }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
