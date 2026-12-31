@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build isolated safe test APK
     runs-on: ubuntu-24.04
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -40,12 +40,12 @@ jobs:
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build APK
-        run: gradle assembleDebug
+        run: gradle assembleSafeTestDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GENIO-debug-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: GENIO-safeTest-APK
+          path: app/build/outputs/apk/safeTest/debug/app-safeTest-debug.apk
           if-no-files-found: error
           retention-days: 14
