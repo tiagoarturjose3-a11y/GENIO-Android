@@ -141,6 +141,57 @@ private fun openInstalledApp(context: Context, spoken: String): String? {
     return "A abrir " + manager.getApplicationLabel(match) + "."
 }
 
+private fun findAndOpenLocalAudio(context: Context, spoken: String): String {
+    val permission = if (android.os.Build.VERSION.SDK_INT >= 33) {
+        "android.permission.READ_MEDIA_AUDIO"
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+    if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+        return "Preciso de autorização para procurar músicas no telemóvel. Autoriza o acesso aos ficheiros de áudio e repete o comando."
+    }
+
+    val requestedTitle = spoken.lowercase(Locale.ROOT)
+        .replace("genio", "")
+        .replace("reproduz", "")
+        .replace("toca", "")
+        .replace("procura", "")
+        .replace("a música", "")
+        .replace("a musica", "")
+        .replace("música", "")
+        .replace("musica", "")
+        .trim()
+
+    val projection = arrayOf(
+        android.provider.MediaStore.Audio.Media._ID,
+        android.provider.MediaStore.Audio.Media.TITLE,
+        android.provider.MediaStore.Audio.Media.ARTIST
+    )
+    val collection = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+    val selection = if (requestedTitle.isNotBlank()) "${android.provider.MediaStore.Audio.Media.TITLE} LIKE ?" else null
+    val selectionArgs = if (requestedTitle.isNotBlank()) arrayOf("%$requestedTitle%") else null
+
+    context.contentResolver.query(
+        collection, projection, selection, selectionArgs,
+        "${android.provider.MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val id = cursor.getLong(cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media._ID))
+            val title = cursor.getString(cursor.getColumnIndexOrThrow(android.provider.MediaStore.Audio.Media.TITLE)) ?: "Música"
+            val artistIndex = cursor.getColumnIndex(android.provider.MediaStore.Audio.Media.ARTIST)
+            val artist = if (artistIndex >= 0) cursor.getString(artistIndex).orEmpty() else ""
+            val uri = Uri.withAppendedPath(collection, id.toString())
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "audio/*")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            return if (artist.isBlank()) "A abrir $title." else "A abrir $title, de $artist."
+        }
+    }
+    return if (requestedTitle.isBlank()) "Não encontrei músicas no armazenamento partilhado do telemóvel." else "Não encontrei uma música com o nome $requestedTitle."
+}
+
 private fun runVoiceMediaCommand(context: Context, spoken: String): String? {
     val command = spoken.lowercase(Locale.ROOT).trim()
     return try {
@@ -168,7 +219,10 @@ private fun runVoiceMediaCommand(context: Context, spoken: String): String? {
                 context.startActivity(intent)
                 "Escolhe o vídeo. O Android vai abri-lo no leitor disponível."
             }
-            command.contains("reproduz") && (command.contains("áudio") || command.contains("audio") || command.contains("música") || command.contains("musica")) || command.contains("abrir áudio") || command.contains("abre música") -> {
+            command.contains("reproduz") && (command.contains("áudio") || command.contains("audio") || command.contains("música") || command.contains("musica")) ||
+                command.startsWith("toca ") || command == "reproduz música" || command == "reproduz musica" ->
+                findAndOpenLocalAudio(context, command)
+            command.contains("abrir áudio") || command.contains("abre música") -> {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "audio/*"; addCategory(Intent.CATEGORY_OPENABLE); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 context.startActivity(intent)
                 "Escolhe o áudio. O Android vai abri-lo no leitor disponível."
