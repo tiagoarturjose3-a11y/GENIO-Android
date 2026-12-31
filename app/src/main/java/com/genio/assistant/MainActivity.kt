@@ -1,6 +1,8 @@
 package com.genio.assistant
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -61,17 +63,28 @@ class MainActivity : ComponentActivity() {
                 onBackground = Color.White,
                 onSurface = Color.White
             )) {
-                GenioApp()
+                GenioApp(initialRecoveryToken = extractRecoveryToken(intent))
             }
         }
     }
 }
 
+private fun extractRecoveryToken(intent: Intent?): String? {
+    val fragment = intent?.data?.fragment ?: return null
+    val values = fragment.split("&").mapNotNull { part ->
+        val pair = part.split("=", limit = 2)
+        if (pair.size == 2) pair[0] to Uri.decode(pair[1]) else null
+    }.toMap()
+    return if (values["type"] == "recovery") values["access_token"] else null
+}
+
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
 @Composable
-private fun GenioApp() {
+private fun GenioApp(initialRecoveryToken: String? = null) {
     var accessToken by remember { mutableStateOf<String?>(null) }
+    var recoveryToken by remember { mutableStateOf(initialRecoveryToken) }
+    var newPassword by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isSignUp by remember { mutableStateOf(false) }
@@ -85,6 +98,23 @@ private fun GenioApp() {
             password = password,
             onPasswordChange = { password = it },
             isSignUp = isSignUp,
+            recoveryToken = recoveryToken,
+            newPassword = newPassword,
+            onNewPasswordChange = { newPassword = it },
+            onForgotPassword = {
+                val cleanEmail = email.trim()
+                if (cleanEmail.isBlank()) status = "Introduz primeiro o teu email." else {
+                    busy = true
+                    Thread {
+                        try {
+                            val message = SupabaseApi.requestPasswordReset(cleanEmail)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { status = message; busy = false }
+                        } catch (error: Exception) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { status = error.message ?: "Falha ao solicitar recuperação."; busy = false }
+                        }
+                    }.start()
+                }
+            },
             onToggleMode = {
                 isSignUp = !isSignUp
                 status = if (isSignUp) "Inicia sessão na tua conta." else "Cria a tua conta GENIO."
@@ -93,7 +123,26 @@ private fun GenioApp() {
             status = status,
             onSubmit = {
                 val cleanEmail = email.trim()
-                if (cleanEmail.isBlank() || password.length < 6) {
+                if (recoveryToken != null) {
+                    if (newPassword.length < 6) status = "A nova palavra-passe deve ter pelo menos 6 caracteres." else {
+                        busy = true
+                        Thread {
+                            try {
+                                SupabaseApi.updatePassword(recoveryToken!!, newPassword)
+                                val result = SupabaseApi.signIn(cleanEmail, newPassword)
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    recoveryToken = null
+                                    accessToken = result.accessToken
+                                    newPassword = ""
+                                    status = "Palavra-passe actualizada. Sessão iniciada."
+                                    busy = false
+                                }
+                            } catch (error: Exception) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post { status = error.message ?: "Falha ao actualizar palavra-passe."; busy = false }
+                            }
+                        }.start()
+                    }
+                } else if (cleanEmail.isBlank() || password.length < 6) {
                     status = "Introduz um email válido e uma palavra-passe com pelo menos 6 caracteres."
                 } else {
                     busy = true
@@ -139,6 +188,10 @@ private fun AuthScreen(
     password: String,
     onPasswordChange: (String) -> Unit,
     isSignUp: Boolean,
+    recoveryToken: String?,
+    newPassword: String,
+    onNewPasswordChange: (String) -> Unit,
+    onForgotPassword: () -> Unit,
     onToggleMode: () -> Unit,
     busy: Boolean,
     status: String,
@@ -159,11 +212,11 @@ private fun AuthScreen(
             Text("GENIO", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text("ASSISTENTE PESSOAL INTELIGENTE", color = Accent, fontSize = 10.sp, letterSpacing = 2.sp)
             Spacer(modifier = Modifier.height(30.dp))
-            Text(if (isSignUp) "Criar conta" else "Bem-vindo de volta", fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(if (recoveryToken != null) "Definir nova palavra-passe" else if (isSignUp) "Criar conta" else "Bem-vindo de volta", fontSize = 23.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(18.dp))
             AuthField(value = email, onValueChange = onEmailChange, placeholder = "Email", secret = false)
             Spacer(modifier = Modifier.height(12.dp))
-            AuthField(value = password, onValueChange = onPasswordChange, placeholder = "Palavra-passe (mínimo 6 caracteres)", secret = true)
+            if (recoveryToken != null) AuthField(value = newPassword, onValueChange = onNewPasswordChange, placeholder = "Nova palavra-passe", secret = true) else AuthField(value = password, onValueChange = onPasswordChange, placeholder = "Palavra-passe (mínimo 6 caracteres)", secret = true)
             Spacer(modifier = Modifier.height(18.dp))
             Button(
                 onClick = onSubmit,
@@ -172,9 +225,10 @@ private fun AuthScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Accent),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text(if (busy) "Aguarda..." else if (isSignUp) "Criar conta" else "Iniciar sessão", color = Night, fontWeight = FontWeight.Bold)
+                Text(if (busy) "Aguarda..." else if (recoveryToken != null) "Guardar nova palavra-passe" else if (isSignUp) "Criar conta" else "Iniciar sessão", color = Night, fontWeight = FontWeight.Bold)
             }
-            TextButton(onClick = onToggleMode, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            if (recoveryToken == null && !isSignUp) TextButton(onClick = onForgotPassword, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Esqueci-me da palavra-passe", color = Accent) }
+            if (recoveryToken == null) TextButton(onClick = onToggleMode, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text(if (isSignUp) "Já tenho conta — iniciar sessão" else "Ainda não tenho conta — criar", color = Accent)
             }
             Spacer(modifier = Modifier.height(10.dp))
