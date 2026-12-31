@@ -7,6 +7,9 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.telecom.TelecomManager
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -365,6 +368,52 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(24.dp)).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Button(
+                    onClick = {
+                        val activity = context as? Activity
+                        if (activity == null) {
+                            status = "Não foi possível iniciar o microfone."
+                        } else if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4103)
+                            status = "Autoriza o microfone e toca novamente no botão de voz."
+                        } else if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                            status = "O reconhecimento de voz não está disponível neste telemóvel."
+                        } else {
+                            val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+                            recognizer.setRecognitionListener(object : RecognitionListener {
+                                override fun onReadyForSpeech(params: Bundle?) { status = "Estou a ouvir..." }
+                                override fun onBeginningOfSpeech() { status = "Continua a falar..." }
+                                override fun onRmsChanged(rmsdB: Float) = Unit
+                                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                                override fun onEndOfSpeech() { status = "A processar a tua voz..." }
+                                override fun onError(error: Int) {
+                                    status = "Não consegui perceber. Toca no microfone e tenta novamente."
+                                    recognizer.destroy()
+                                }
+                                override fun onResults(results: Bundle?) {
+                                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                                    if (!spoken.isNullOrBlank()) {
+                                        draft = spoken
+                                        status = "Voz convertida em texto. Carrega em enviar."
+                                    } else status = "Não reconheci nenhuma frase."
+                                    recognizer.destroy()
+                                }
+                                override fun onPartialResults(partialResults: Bundle?) = Unit
+                                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+                            })
+                            val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-PT")
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-PT")
+                            }
+                            recognizer.startListening(speechIntent)
+                        }
+                    },
+                    modifier = Modifier.height(44.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                ) { Text("🎙", color = Night) }
                 BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
