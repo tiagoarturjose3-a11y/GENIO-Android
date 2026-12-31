@@ -392,7 +392,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                engineLanguage(speechOutput)
+                speechOutput?.language = Locale.forLanguageTag("pt-PT")
             }
         }
         speechOutput = engine
