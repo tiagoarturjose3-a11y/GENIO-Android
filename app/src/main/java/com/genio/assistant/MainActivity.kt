@@ -210,10 +210,24 @@ private fun findAndOpenLocalAudio(context: Context, spoken: String): String {
     return if (requestedTitle.isBlank()) "Não encontrei músicas no armazenamento partilhado do telemóvel." else "Não encontrei uma música com o nome $requestedTitle."
 }
 
+private fun readGenioNotifications(context: Context): String {
+    if (!GenioNotificationListenerService.isEnabled(context)) {
+        context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return "Ainda não tenho autorização para ler notificações. Activa o acesso de notificações para GENIO e repete «ler notificações»."
+    }
+    val items = GenioNotificationListenerService.latest()
+    if (items.isEmpty()) return "Não encontrei notificações recentes com conteúdo disponível. Confirma se existem notificações e se a pré-visualização está activa."
+    return "Notificações recentes: " + items.joinToString(". ") { item ->
+        val content = listOf(item.title, item.text).filter { it.isNotBlank() }.distinct().joinToString(": ")
+        item.app + ": " + content
+    }
+}
+
 private fun runVoiceMediaCommand(context: Context, spoken: String): String? {
     val command = spoken.lowercase(Locale.ROOT).trim()
     return try {
         openInstalledApp(context, command)?.let { return it }
+        if (command.contains("ler notificações") || command.contains("lê as notificações") || command.contains("ler mensagens recentes") || command.contains("há mensagens")) return readGenioNotifications(context)
         when {
             command.contains("acessibilidade") && (command.contains("activar") || command.contains("ativar") || command.contains("abrir") || command.contains("abre")) -> {
                 context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -621,6 +635,18 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                             accessibilityEnabled = GenioAccessibilityService.isEnabled(context)
                             status = if (accessibilityEnabled) "Acessibilidade do GENIO está activa." else "O serviço ainda não está activo. Autoriza-o nas definições."
                         }) { Text("Verificar autorização", color = Accent) }
+                        Button(
+                            onClick = {
+                                try {
+                                    context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                                    status = "Activa o acesso de notificações para GENIO. Depois diz: «ler notificações»."
+                                } catch (error: Exception) {
+                                    status = "Abre Definições > Notificações > Acesso a notificações e activa GENIO."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (GenioNotificationListenerService.isEnabled(context)) "Gerir acesso às notificações" else "Autorizar leitura de notificações") }
+                        Text(if (GenioNotificationListenerService.isEnabled(context)) "Acesso activo: o GENIO pode ler pré-visualizações recentes disponibilizadas pelas aplicações." else "Sem autorização, o GENIO não consegue ler o conteúdo das notificações.", color = SoftText, fontSize = 10.sp)
                         Text("Comandos: «voltar», «ecrã inicial», «mostrar notificações» e «definições rápidas».", color = SoftText, fontSize = 10.sp)
                     }
                 }
