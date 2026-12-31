@@ -129,12 +129,11 @@ private fun GenioApp(initialRecoveryToken: String? = null) {
                         Thread {
                             try {
                                 SupabaseApi.updatePassword(recoveryToken!!, newPassword)
-                                val result = SupabaseApi.signIn(cleanEmail, newPassword)
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                                     recoveryToken = null
-                                    accessToken = result.accessToken
+                                    password = newPassword
                                     newPassword = ""
-                                    status = "Palavra-passe actualizada. Sessão iniciada."
+                                    status = "Palavra-passe actualizada. Inicia sessão com a nova palavra-passe."
                                     busy = false
                                 }
                             } catch (error: Exception) {
