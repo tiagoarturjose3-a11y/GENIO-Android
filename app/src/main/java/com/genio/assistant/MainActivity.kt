@@ -480,7 +480,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                val languageResult = engineLanguageSetup(engine)
+                val languageResult = speechOutput?.let { engineLanguageSetup(it) } ?: false
                 if (!languageResult) android.util.Log.w("GENIO", "Voz portuguesa indisponível no motor TTS.")
             }
         }
@@ -618,6 +618,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                         color = SoftText,
                         fontSize = 11.sp
                     )
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
