@@ -480,7 +480,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                val languageResult = engineLanguageSetup(speechOutput)
+                val languageResult = engineLanguageSetup(engine)
                 if (!languageResult) android.util.Log.w("GENIO", "Voz portuguesa indisponível no motor TTS.")
             }
         }
@@ -504,6 +504,8 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ligação autenticada ao GENIO.") }
     var accessibilityEnabled by remember { mutableStateOf(GenioAccessibilityService.isEnabled(context)) }
+    var showDeviceControls by remember { mutableStateOf(false) }
+    var voiceState by remember { mutableStateOf("Pronto") }
 
     LaunchedEffect(accessToken) {
         Thread {
@@ -546,110 +548,122 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
             Text(status, color = SoftText, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(10.dp))
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text("CONTROLO DO ANDROID", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (accessibilityEnabled) "Serviço activo. Comandos básicos do Android disponíveis." else "Autoriza o serviço nas definições para permitir comandos básicos do Android.",
-                        color = SoftText,
-                        fontSize = 11.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Button(
-                        onClick = {
-                            try {
-                                val detailIntent = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").apply {
-                                    putExtra("android.provider.extra.ACCESSIBILITY_SERVICE", android.content.ComponentName(context, GenioAccessibilityService::class.java))
-                                    data = Uri.parse("package:" + context.packageName)
-                                }
-                                if (detailIntent.resolveActivity(context.packageManager) != null) context.startActivity(detailIntent)
-                                else context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                status = "Selecciona GENIO — Controlo do Android e activa o serviço. Depois regressa e toca em Verificar autorização."
-                            } catch (error: Exception) {
-                                status = "Não consegui abrir as definições. Abre Definições > Acessibilidade > Aplicações transferidas > GENIO."
-                                android.util.Log.e("GENIO", "Falha ao abrir definições de acessibilidade", error)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (accessibilityEnabled) "Gerir acessibilidade" else "Autorizar controlo do Android") }
-                    TextButton(onClick = {
-                        accessibilityEnabled = GenioAccessibilityService.isEnabled(context)
-                        status = if (accessibilityEnabled) "Acessibilidade do GENIO está activa." else "O serviço ainda não está activo. Autoriza-o nas definições."
-                    }) { Text("Verificar autorização", color = Accent) }
-                    Text("Comandos: «voltar», «ecrã inicial», «mostrar notificações» e «definições rápidas».", color = SoftText, fontSize = 10.sp)
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("LIGAÇÕES AO TELEMÓVEL", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(if (accessibilityEnabled) "Controlo Android activo" else "Configurar acessibilidade, chamadas e permissões", color = SoftText, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = { showDeviceControls = !showDeviceControls }) { Text(if (showDeviceControls) "Fechar" else "Configurar", color = Accent) }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text("CHAMADAS DO GENIO", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(callRoleStatus, color = SoftText, fontSize = 11.sp)
-                    Button(
-                        onClick = {
-                            try {
-                                val roles = context.getSystemService(RoleManager::class.java)
-                                if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
-                                    context.startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
-                                    callRoleStatus = "Confirma o pedido do Android para o GENIO identificar chamadas. Depois regressa à aplicação."
-                                } else {
-                                    callRoleStatus = "Este Android não disponibiliza a função de identificação de chamadas."
-                                }
-                            } catch (error: Exception) {
-                                callRoleStatus = "Não foi possível abrir a autorização de chamadas. Verifica as aplicações predefinidas nas definições do telemóvel."
-                                android.util.Log.e("GENIO", "Falha ao pedir função de identificação de chamadas", error)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Activar identificação de chamadas") }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Atender automaticamente", color = Color.White, fontSize = 13.sp)
-                            Text("O GENIO atende chamadas recebidas quando esta opção estiver ligada.", color = SoftText, fontSize = 10.sp)
-                        }
-                        Switch(checked = autoAnswer, onCheckedChange = { enabled ->
-                            val activity = findActivity(context)
-                            if (enabled && activity != null && activity.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
-                                activity.requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), 4102)
-                                callRoleStatus = "Autoriza a permissão de atender chamadas e volta a activar esta opção."
-                            } else {
-                                autoAnswer = enabled
-                                preferences.edit().putBoolean("auto_answer", enabled).apply()
-                            }
-                        })
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("CHAMADAS PERDIDAS", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(callLogStatus, color = SoftText, fontSize = 10.sp)
-                        }
-                        TextButton(onClick = {
-                            val activity = findActivity(context)
-                            if (activity != null && activity.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
-                                activity.requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 4104)
-                                callLogStatus = "Autoriza o acesso ao histórico e toca novamente em Actualizar."
-                            } else {
-                                missedCalls = loadMissedCalls(context)
-                                callLogStatus = if (missedCalls.isEmpty()) "Não há chamadas perdidas registadas." else "${missedCalls.size} chamada(s) perdida(s)."
-                            }
-                        }) { Text("Actualizar", color = Accent) }
-                    }
-                    if (missedCalls.isNotEmpty()) {
+            if (showDeviceControls) {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text("CONTROLO DO ANDROID", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (accessibilityEnabled) "Serviço activo. Comandos básicos do Android disponíveis." else "Autoriza o serviço nas definições para permitir comandos básicos do Android.",
+                            color = SoftText,
+                            fontSize = 11.sp
+                        )
                         Spacer(modifier = Modifier.height(6.dp))
-                        missedCalls.take(5).forEach { call ->
-                            Text((if (call.name.isNotBlank()) call.name + " • " else "") + call.number, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text(call.date, color = SoftText, fontSize = 10.sp)
-                            Spacer(modifier = Modifier.height(5.dp))
+                        Button(
+                            onClick = {
+                                try {
+                                    val detailIntent = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").apply {
+                                        putExtra("android.provider.extra.ACCESSIBILITY_SERVICE", android.content.ComponentName(context, GenioAccessibilityService::class.java))
+                                        data = Uri.parse("package:" + context.packageName)
+                                    }
+                                    if (detailIntent.resolveActivity(context.packageManager) != null) context.startActivity(detailIntent)
+                                    else context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                    status = "Selecciona GENIO — Controlo do Android e activa o serviço. Depois regressa e toca em Verificar autorização."
+                                } catch (error: Exception) {
+                                    status = "Não consegui abrir as definições. Abre Definições > Acessibilidade > Aplicações transferidas > GENIO."
+                                    android.util.Log.e("GENIO", "Falha ao abrir definições de acessibilidade", error)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (accessibilityEnabled) "Gerir acessibilidade" else "Autorizar controlo do Android") }
+                        TextButton(onClick = {
+                            accessibilityEnabled = GenioAccessibilityService.isEnabled(context)
+                            status = if (accessibilityEnabled) "Acessibilidade do GENIO está activa." else "O serviço ainda não está activo. Autoriza-o nas definições."
+                        }) { Text("Verificar autorização", color = Accent) }
+                        Text("Comandos: «voltar», «ecrã inicial», «mostrar notificações» e «definições rápidas».", color = SoftText, fontSize = 10.sp)
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text("CHAMADAS DO GENIO", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(callRoleStatus, color = SoftText, fontSize = 11.sp)
+                        Button(
+                            onClick = {
+                                try {
+                                    val roles = context.getSystemService(RoleManager::class.java)
+                                    if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                                        context.startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+                                        callRoleStatus = "Confirma o pedido do Android para o GENIO identificar chamadas. Depois regressa à aplicação."
+                                    } else {
+                                        callRoleStatus = "Este Android não disponibiliza a função de identificação de chamadas."
+                                    }
+                                } catch (error: Exception) {
+                                    callRoleStatus = "Não foi possível abrir a autorização de chamadas. Verifica as aplicações predefinidas nas definições do telemóvel."
+                                    android.util.Log.e("GENIO", "Falha ao pedir função de identificação de chamadas", error)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Activar identificação de chamadas") }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Atender automaticamente", color = Color.White, fontSize = 13.sp)
+                                Text("O GENIO atende chamadas recebidas quando esta opção estiver ligada.", color = SoftText, fontSize = 10.sp)
+                            }
+                            Switch(checked = autoAnswer, onCheckedChange = { enabled ->
+                                val activity = findActivity(context)
+                                if (enabled && activity != null && activity.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+                                    activity.requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), 4102)
+                                    callRoleStatus = "Autoriza a permissão de atender chamadas e volta a activar esta opção."
+                                } else {
+                                    autoAnswer = enabled
+                                    preferences.edit().putBoolean("auto_answer", enabled).apply()
+                                }
+                            })
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("CHAMADAS PERDIDAS", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(callLogStatus, color = SoftText, fontSize = 10.sp)
+                            }
+                            TextButton(onClick = {
+                                val activity = findActivity(context)
+                                if (activity != null && activity.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
+                                    activity.requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 4104)
+                                    callLogStatus = "Autoriza o acesso ao histórico e toca novamente em Actualizar."
+                                } else {
+                                    missedCalls = loadMissedCalls(context)
+                                    callLogStatus = if (missedCalls.isEmpty()) "Não há chamadas perdidas registadas." else "${missedCalls.size} chamada(s) perdida(s)."
+                                }
+                            }) { Text("Actualizar", color = Accent) }
+                        }
+                        if (missedCalls.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            missedCalls.take(5).forEach { call ->
+                                Text((if (call.name.isNotBlank()) call.name + " • " else "") + call.number, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(call.date, color = SoftText, fontSize = 10.sp)
+                                Spacer(modifier = Modifier.height(5.dp))
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+    
+    
             }
-            Spacer(modifier = Modifier.height(12.dp))
-
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -681,19 +695,21 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                             status = "Não foi possível iniciar o microfone."
                         } else if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                             activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4103)
-                            status = "Autoriza o microfone e toca novamente no botão de voz."
+                            voiceState = "Permissão necessária"
+                            status = "O Android vai pedir acesso ao microfone. Depois regressa e toca em Voz."
                         } else if (!SpeechRecognizer.isRecognitionAvailable(context)) {
                             status = "O reconhecimento de voz não está disponível neste telemóvel."
                         } else {
                             val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
                             recognizer.setRecognitionListener(object : RecognitionListener {
-                                override fun onReadyForSpeech(params: Bundle?) { status = "Estou a ouvir..." }
-                                override fun onBeginningOfSpeech() { status = "Continua a falar..." }
+                                override fun onReadyForSpeech(params: Bundle?) { voiceState = "A ouvir"; status = "Estou a ouvir... Fala agora." }
+                                override fun onBeginningOfSpeech() { voiceState = "A ouvir"; status = "Continua a falar..." }
                                 override fun onRmsChanged(rmsdB: Float) = Unit
                                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                                 override fun onEndOfSpeech() { status = "A processar a tua voz..." }
                                 override fun onError(error: Int) {
-                                    status = "Não consegui perceber. Toca no microfone e tenta novamente."
+                                    voiceState = "Pronto"
+                                    status = "O reconhecimento de voz falhou (código $error). Toca em Voz para tentar novamente."
                                     recognizer.destroy()
                                 }
                                 override fun onResults(results: Bundle?) {
@@ -738,6 +754,8 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-PT")
                                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-PT")
                             }
+                            voiceState = "A iniciar"
+                            status = "A preparar o microfone..."
                             recognizer.startListening(speechIntent)
                         }
                     },
@@ -745,7 +763,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Accent)
-                ) { Text("🎙", color = Night) }
+                ) { Text(if (voiceState == "A ouvir") "■" else "🎙 Voz", color = Night, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
