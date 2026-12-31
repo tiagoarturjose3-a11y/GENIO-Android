@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.telecom.TelecomManager
 import android.provider.CallLog
+import android.view.KeyEvent
+import android.media.AudioManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import android.speech.RecognitionListener
@@ -117,6 +119,57 @@ private fun loadMissedCalls(context: Context): List<MissedCall> {
         }
     } catch (error: Exception) { android.util.Log.e("GENIO", "Falha ao consultar chamadas perdidas", error) }
     return result
+}
+
+private fun runVoiceMediaCommand(context: Context, spoken: String): String? {
+    val command = spoken.lowercase(Locale.ROOT).trim()
+    return try {
+        when {
+            command.contains("abrir pasta") || command.contains("abre pasta") || command.contains("abrir ficheiros") || command.contains("abre ficheiros") || command.contains("gestor de ficheiros") || command.contains("downloads") || command.contains("documentos") -> {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                context.startActivity(intent)
+                "Abri o selector de pastas. Escolhe a pasta que queres consultar."
+            }
+            command.contains("reproduz") && (command.contains("vídeo") || command.contains("video")) || command.contains("abrir vídeo") || command.contains("abre vídeo") -> {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "video/*"; addCategory(Intent.CATEGORY_OPENABLE); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                context.startActivity(intent)
+                "Escolhe o vídeo. O Android vai abri-lo no leitor disponível."
+            }
+            command.contains("reproduz") && (command.contains("áudio") || command.contains("audio") || command.contains("música") || command.contains("musica")) || command.contains("abrir áudio") || command.contains("abre música") -> {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "audio/*"; addCategory(Intent.CATEGORY_OPENABLE); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                context.startActivity(intent)
+                "Escolhe o áudio. O Android vai abri-lo no leitor disponível."
+            }
+            command.contains("pausa") || command.contains("pausar") -> {
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
+                "Comando de pausa enviado ao leitor activo."
+            }
+            command.contains("continua") || command.contains("retoma") || command.contains("reproduzir") || command == "play" -> {
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+                "Comando de reprodução enviado ao leitor activo."
+            }
+            command.contains("próxima música") || command.contains("proxima musica") || command.contains("seguinte") -> {
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT))
+                "Comando para a próxima faixa enviado."
+            }
+            command.contains("parar música") || command.contains("parar a música") || command.contains("pára a música") || command.contains("stop") -> {
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))
+                audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_STOP))
+                "Comando para parar a reprodução enviado."
+            }
+            else -> null
+        }
+    } catch (error: Exception) {
+        android.util.Log.e("GENIO", "Falha ao executar comando multimédia", error)
+        "Não consegui abrir essa opção. Verifica se existe uma aplicação compatível instalada."
+    }
 }
 
 @Composable
@@ -466,8 +519,13 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                                 }
                                             }
                                         } else {
-                                            draft = spoken
-                                            status = "Voz convertida em texto. Carrega em enviar."
+                                            val mediaResult = runVoiceMediaCommand(context, spoken)
+                                            if (mediaResult != null) {
+                                                status = mediaResult
+                                            } else {
+                                                draft = spoken
+                                                status = "Voz convertida em texto. Carrega em enviar."
+                                            }
                                         }
                                     } else status = "Não reconheci nenhuma frase."
                                     recognizer.destroy()
