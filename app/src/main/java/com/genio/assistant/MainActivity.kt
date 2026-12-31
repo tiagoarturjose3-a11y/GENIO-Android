@@ -770,26 +770,33 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                         if (textToSend.isNotEmpty() && !busy) {
                             messages.add(ChatMessage(textToSend, true))
                             draft = ""
-                            busy = true
-                            status = "O GENIO está a pensar..."
-                            Thread {
-                                try {
-                                    val result = SupabaseApi.sendMessage(accessToken, textToSend, conversationId)
-                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                        conversationId = result.conversationId
-                                        messages.add(ChatMessage(result.reply, false))
-                                        speechOutput?.speak(result.reply, TextToSpeech.QUEUE_FLUSH, null, "genio-reply")
-                                        status = "Resposta recebida e conversa guardada."
-                                        busy = false
+                            val localAction = runVoiceMediaCommand(context, textToSend)
+                            if (localAction != null) {
+                                messages.add(ChatMessage(localAction, false))
+                                status = "Acção local processada pelo Android."
+                                speechOutput?.speak(localAction, TextToSpeech.QUEUE_FLUSH, null, "genio-local-action")
+                            } else {
+                                busy = true
+                                status = "O GENIO está a pensar..."
+                                Thread {
+                                    try {
+                                        val result = SupabaseApi.sendMessage(accessToken, textToSend, conversationId)
+                                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                            conversationId = result.conversationId
+                                            messages.add(ChatMessage(result.reply, false))
+                                            speechOutput?.speak(result.reply, TextToSpeech.QUEUE_FLUSH, null, "genio-reply")
+                                            status = "Resposta recebida e conversa guardada."
+                                            busy = false
+                                        }
+                                    } catch (error: Exception) {
+                                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                            messages.add(ChatMessage(error.message ?: "Falha ao contactar o GENIO.", false))
+                                            status = "Não foi possível obter resposta."
+                                            busy = false
+                                        }
                                     }
-                                } catch (error: Exception) {
-                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                        messages.add(ChatMessage(error.message ?: "Falha ao contactar o GENIO.", false))
-                                        status = "Não foi possível obter resposta."
-                                        busy = false
-                                    }
-                                }
-                            }.start()
+                                }.start()
+                            }
                         }
                     },
                     enabled = !busy,
