@@ -44,6 +44,26 @@ object SupabaseApi {
         return GenioAuthResult(token, "Sessão iniciada.")
     }
 
+    fun requestPasswordReset(email: String): String {
+        request(
+            path = "/auth/v1/recover",
+            method = "POST",
+            body = JSONObject()
+                .put("email", email)
+                .put("redirect_to", "genio://auth-callback")
+        )
+        return "Se o endereço estiver registado, receberás um email com instruções para recuperar a conta."
+    }
+
+    fun updatePassword(accessToken: String, newPassword: String) {
+        request(
+            path = "/auth/v1/user",
+            method = "PUT",
+            body = JSONObject().put("password", newPassword),
+            accessToken = accessToken
+        )
+    }
+
     fun sendMessage(accessToken: String, message: String, conversationId: String?): GenioChatResult {
         val body = JSONObject().put("message", message)
         if (!conversationId.isNullOrBlank()) body.put("conversation_id", conversationId)
