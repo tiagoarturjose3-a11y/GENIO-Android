@@ -78,8 +78,6 @@ object SupabaseApi {
             setRequestProperty("Accept", "application/json")
             if (accessToken != null) {
                 setRequestProperty("Authorization", "Bearer $accessToken")
-            } else {
-                setRequestProperty("Authorization", "Bearer $PUBLISHABLE_KEY")
             }
         }
 
