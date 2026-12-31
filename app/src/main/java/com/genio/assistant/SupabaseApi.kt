@@ -1,6 +1,7 @@
 package com.genio.assistant
 
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -13,6 +14,8 @@ data class GenioChatResult(
     val conversationId: String,
     val reply: String
 )
+
+data class GenioHistoryMessage(val text: String, val fromUser: Boolean)
 
 object SupabaseApi {
     private const val BASE_URL = "https://qqpirnpoqlndlwufdmyz.supabase.co"
@@ -63,6 +66,35 @@ object SupabaseApi {
         )
     }
 
+    fun loadLatestConversation(accessToken: String): Pair<String?, List<GenioHistoryMessage>> {
+        val conversations = request(
+            path = "/rest/v1/conversations?select=id&order=updated_at.desc&limit=1",
+            method = "GET",
+            body = null,
+            accessToken = accessToken
+        ).optJSONArray("data") ?: JSONArray()
+        if (conversations.length() == 0) return null to emptyList()
+        val id = conversations.getJSONObject(0).optString("id")
+        if (id.isBlank()) return null to emptyList()
+
+        val rows = request(
+            path = "/rest/v1/messages?select=role,content&conversation_id=eq.$id&order=created_at.asc&limit=60",
+            method = "GET",
+            body = null,
+            accessToken = accessToken
+        ).optJSONArray("data") ?: JSONArray()
+        val history = mutableListOf<GenioHistoryMessage>()
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            val role = row.optString("role")
+            val content = row.optString("content")
+            if (content.isNotBlank() && (role == "user" || role == "assistant")) {
+                history.add(GenioHistoryMessage(content, role == "user"))
+            }
+        }
+        return id to history
+    }
+
     fun sendMessage(accessToken: String, message: String, conversationId: String?): GenioChatResult {
         val body = JSONObject().put("message", message)
         if (!conversationId.isNullOrBlank()) body.put("conversation_id", conversationId)
@@ -107,7 +139,7 @@ object SupabaseApi {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            val json = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+            val json = if (responseText.isBlank()) JSONObject() else if (responseText.trimStart().startsWith("[")) JSONObject().put("data", JSONArray(responseText)) else JSONObject(responseText)
 
             if (status !in 200..299) {
                 val message = json.optString("msg")
