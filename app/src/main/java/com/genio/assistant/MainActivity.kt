@@ -97,6 +97,12 @@ private fun extractRecoveryToken(intent: Intent?): String? {
     return if (values["type"] == "recovery") values["access_token"] else null
 }
 
+private fun engineLanguageSetup(engine: TextToSpeech?): Boolean {
+    if (engine == null) return false
+    val result = engine.setLanguage(Locale.forLanguageTag("pt-PT"))
+    return result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+}
+
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
 private data class MissedCall(val number: String, val date: String, val name: String)
@@ -462,7 +468,8 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
     DisposableEffect(context) {
         val engine = TextToSpeech(context) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                speechOutput?.language = Locale.forLanguageTag("pt-PT")
+                val languageResult = engineLanguageSetup(speechOutput)
+                if (!languageResult) android.util.Log.w("GENIO", "Voz portuguesa indisponível no motor TTS.")
             }
         }
         speechOutput = engine
@@ -484,6 +491,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
     var conversationId by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ligação autenticada ao GENIO.") }
+    var accessibilityEnabled by remember { mutableStateOf(GenioAccessibilityService.isEnabled(context)) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Night) {
         Column(modifier = Modifier.fillMaxSize().padding(18.dp)) {
@@ -507,7 +515,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                     Text("CONTROLO DO ANDROID", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (GenioAccessibilityService.isEnabled(context)) "Serviço de acessibilidade activo. O GENIO pode executar acções básicas do sistema." else "Permite ao GENIO executar acções básicas do Android, depois de autorizares manualmente.",
+                        if (accessibilityEnabled) "Serviço activo. Comandos básicos do Android disponíveis." else "Autoriza o serviço nas definições para permitir comandos básicos do Android.",
                         color = SoftText,
                         fontSize = 11.sp
                     )
@@ -518,7 +526,11 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                             status = "Nas definições, procura GENIO — Controlo do Android e activa o serviço."
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (GenioAccessibilityService.isEnabled(context)) "Gerir acessibilidade" else "Autorizar controlo do Android") }
+                    ) { Text(if (accessibilityEnabled) "Gerir acessibilidade" else "Autorizar controlo do Android") }
+                    TextButton(onClick = {
+                        accessibilityEnabled = GenioAccessibilityService.isEnabled(context)
+                        status = if (accessibilityEnabled) "Acessibilidade do GENIO está activa." else "O serviço ainda não está activo. Autoriza-o nas definições."
+                    }) { Text("Verificar autorização", color = Accent) }
                     Text("Comandos: «voltar», «ecrã inicial», «mostrar notificações» e «definições rápidas».", color = SoftText, fontSize = 10.sp)
                 }
             }
