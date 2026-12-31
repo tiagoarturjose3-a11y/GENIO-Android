@@ -197,6 +197,22 @@ private fun runVoiceMediaCommand(context: Context, spoken: String): String? {
     return try {
         openInstalledApp(context, command)?.let { return it }
         when {
+            command.contains("acessibilidade") && (command.contains("activar") || command.contains("ativar") || command.contains("abrir") || command.contains("abre")) -> {
+                context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Abri as definições de acessibilidade. Selecciona GENIO e activa o serviço manualmente."
+            }
+            command == "voltar" || command == "genio voltar" -> {
+                if (GenioAccessibilityService.perform(context, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)) "A voltar." else "Activa primeiro o serviço de acessibilidade do GENIO nas definições do Android."
+            }
+            command == "ir para o início" || command == "ecrã inicial" || command == "tela inicial" || command == "genio início" -> {
+                if (GenioAccessibilityService.perform(context, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) "A abrir o ecrã inicial." else "Activa primeiro o serviço de acessibilidade do GENIO nas definições do Android."
+            }
+            command.contains("mostrar notificações") || command == "abrir notificações" -> {
+                if (GenioAccessibilityService.perform(context, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) "A abrir as notificações." else "Activa primeiro o serviço de acessibilidade do GENIO nas definições do Android."
+            }
+            command.contains("definições rápidas") || command.contains("painel rápido") || command.contains("painel de controlo") -> {
+                if (GenioAccessibilityService.perform(context, android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)) "A abrir as definições rápidas." else "Activa primeiro o serviço de acessibilidade do GENIO nas definições do Android."
+            }
             command == "abrir definições" || command == "abre definições" || command == "abre as definições" -> {
                 context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 "A abrir as definições do telemóvel."
@@ -487,6 +503,26 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
             Text("Em que posso ajudar?", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text(status, color = SoftText, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(10.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text("CONTROLO DO ANDROID", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (GenioAccessibilityService.isEnabled(context)) "Serviço de acessibilidade activo. O GENIO pode executar acções básicas do sistema." else "Permite ao GENIO executar acções básicas do Android, depois de autorizares manualmente.",
+                        color = SoftText,
+                        fontSize = 11.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Button(
+                        onClick = {
+                            context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            status = "Nas definições, procura GENIO — Controlo do Android e activa o serviço."
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (GenioAccessibilityService.isEnabled(context)) "Gerir acessibilidade" else "Autorizar controlo do Android") }
+                    Text("Comandos: «voltar», «ecrã inicial», «mostrar notificações» e «definições rápidas».", color = SoftText, fontSize = 10.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                     Text("CHAMADAS DO GENIO", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
