@@ -613,23 +613,11 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Activar identificação de chamadas") }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Atender automaticamente", color = Color.White, fontSize = 13.sp)
-                                Text("O GENIO atende chamadas recebidas quando esta opção estiver ligada.", color = SoftText, fontSize = 10.sp)
-                            }
-                            Switch(checked = autoAnswer, onCheckedChange = { enabled ->
-                                val activity = findActivity(context)
-                                if (enabled && activity != null && activity.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
-                                    activity.requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), 4102)
-                                    callRoleStatus = "Autoriza a permissão de atender chamadas e volta a activar esta opção."
-                                } else {
-                                    autoAnswer = enabled
-                                    preferences.edit().putBoolean("auto_answer", enabled).apply()
-                                }
-                            })
-                        }
-                    }
+                        Text(
+                        "Atendimento automático: ainda não disponível. O Android exige compatibilidade específica com a aplicação de telefone predefinida. Podes experimentar o comando de voz «atender chamada» quando o telefone estiver a tocar.",
+                        color = SoftText,
+                        fontSize = 11.sp
+                    )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
