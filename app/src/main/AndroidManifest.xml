@@ -32,6 +32,15 @@
             </intent-filter>
         </service>
         <service
+            android:name=".GenioNotificationListenerService"
+            android:label="GENIO — Leitura de notificações"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <service
             android:name=".GenioAccessibilityService"
             android:label="GENIO — Controlo do Android"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
