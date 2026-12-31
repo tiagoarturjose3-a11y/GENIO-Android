@@ -66,6 +66,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private fun findActivity(context: Context): Activity? {
+    var current: Context? = context
+    while (current is android.content.ContextWrapper) {
+        if (current is Activity) return current
+        val next = current.baseContext
+        if (next === current) break
+        current = next
+    }
+    return current as? Activity
+}
+
 private val Night = Color(0xFF07111F)
 private val Panel = Color(0xFF101F32)
 private val Accent = Color(0xFF42D6C5)
@@ -545,8 +556,18 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Button(
                         onClick = {
-                            context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                            status = "Nas definições, procura GENIO — Controlo do Android e activa o serviço."
+                            try {
+                                val detailIntent = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").apply {
+                                    putExtra("android.provider.extra.ACCESSIBILITY_SERVICE", android.content.ComponentName(context, GenioAccessibilityService::class.java))
+                                    data = Uri.parse("package:" + context.packageName)
+                                }
+                                if (detailIntent.resolveActivity(context.packageManager) != null) context.startActivity(detailIntent)
+                                else context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                status = "Selecciona GENIO — Controlo do Android e activa o serviço. Depois regressa e toca em Verificar autorização."
+                            } catch (error: Exception) {
+                                status = "Não consegui abrir as definições. Abre Definições > Acessibilidade > Aplicações transferidas > GENIO."
+                                android.util.Log.e("GENIO", "Falha ao abrir definições de acessibilidade", error)
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (accessibilityEnabled) "Gerir acessibilidade" else "Autorizar controlo do Android") }
@@ -565,16 +586,17 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                     Text(callRoleStatus, color = SoftText, fontSize = 11.sp)
                     Button(
                         onClick = {
-                            val roles = context.getSystemService(RoleManager::class.java)
-                            if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
-                                context.startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
-                                callRoleStatus = "Autoriza o GENIO como identificador de chamadas. Depois volta aqui."
-                            } else {
-                                callRoleStatus = "Este Android não disponibiliza a função de identificação de chamadas."
-                            }
-                            val activity = context as? Activity
-                            if (activity != null && activity.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                                activity.requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 4101)
+                            try {
+                                val roles = context.getSystemService(RoleManager::class.java)
+                                if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                                    context.startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+                                    callRoleStatus = "Confirma o pedido do Android para o GENIO identificar chamadas. Depois regressa à aplicação."
+                                } else {
+                                    callRoleStatus = "Este Android não disponibiliza a função de identificação de chamadas."
+                                }
+                            } catch (error: Exception) {
+                                callRoleStatus = "Não foi possível abrir a autorização de chamadas. Verifica as aplicações predefinidas nas definições do telemóvel."
+                                android.util.Log.e("GENIO", "Falha ao pedir função de identificação de chamadas", error)
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
