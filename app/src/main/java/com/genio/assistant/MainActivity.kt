@@ -10,6 +10,7 @@ import android.telecom.TelecomManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import java.util.Locale
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -393,8 +394,23 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                 override fun onResults(results: Bundle?) {
                                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                                     if (!spoken.isNullOrBlank()) {
-                                        draft = spoken
-                                        status = "Voz convertida em texto. Carrega em enviar."
+                                        if (spoken.lowercase(Locale.ROOT).contains("atender")) {
+                                            val currentActivity = context as? Activity
+                                            if (currentActivity != null && currentActivity.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+                                                currentActivity.requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), 4102)
+                                                status = "Autoriza a permissão de chamadas e repete o comando."
+                                            } else {
+                                                try {
+                                                    context.getSystemService(TelecomManager::class.java)?.acceptRingingCall()
+                                                    status = "Comando de atendimento enviado ao Android."
+                                                } catch (error: Exception) {
+                                                    status = "Não foi possível atender. Confirma a permissão de chamadas."
+                                                }
+                                            }
+                                        } else {
+                                            draft = spoken
+                                            status = "Voz convertida em texto. Carrega em enviar."
+                                        }
                                     } else status = "Não reconheci nenhuma frase."
                                     recognizer.destroy()
                                 }
