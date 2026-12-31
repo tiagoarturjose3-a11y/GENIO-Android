@@ -7,6 +7,9 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.telecom.TelecomManager
+import android.provider.CallLog
+import java.text.SimpleDateFormat
+import java.util.Date
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -91,6 +94,30 @@ private fun extractRecoveryToken(intent: Intent?): String? {
 }
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
+
+private data class MissedCall(val number: String, val date: String, val name: String)
+
+private fun loadMissedCalls(context: Context): List<MissedCall> {
+    if (context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return emptyList()
+    val result = mutableListOf<MissedCall>()
+    val projection = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.DATE, CallLog.Calls.CACHED_NAME)
+    try {
+        context.contentResolver.query(CallLog.Calls.CONTENT_URI, projection,
+            "${CallLog.Calls.TYPE} = ?", arrayOf(CallLog.Calls.MISSED_TYPE.toString()),
+            "${CallLog.Calls.DATE} DESC")?.use { cursor ->
+            val numberIndex = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+            val dateIndex = cursor.getColumnIndex(CallLog.Calls.DATE)
+            val nameIndex = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME)
+            while (cursor.moveToNext() && result.size < 20) {
+                val number = if (numberIndex >= 0) cursor.getString(numberIndex).orEmpty() else ""
+                val timestamp = if (dateIndex >= 0) cursor.getLong(dateIndex) else 0L
+                val name = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
+                result.add(MissedCall(number.ifBlank { "Número privado/desconhecido" }, SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(timestamp)), name))
+            }
+        }
+    } catch (error: Exception) { android.util.Log.e("GENIO", "Falha ao consultar chamadas perdidas", error) }
+    return result
+}
 
 @Composable
 private fun GenioApp(initialRecoveryToken: String? = null) {
@@ -278,6 +305,8 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
     val preferences = remember { context.getSharedPreferences("genio_settings", Context.MODE_PRIVATE) }
     var autoAnswer by remember { mutableStateOf(preferences.getBoolean("auto_answer", false)) }
     var callRoleStatus by remember { mutableStateOf("Identificação de chamadas ainda não activada.") }
+    var missedCalls by remember { mutableStateOf(emptyList<MissedCall>()) }
+    var callLogStatus by remember { mutableStateOf("Autoriza o acesso para consultar chamadas perdidas.") }
     val messages = remember {
         mutableStateListOf(ChatMessage("Olá! Sou o GENIO. Agora estou ligado ao teu serviço de IA.", false))
     }
@@ -340,6 +369,35 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                 preferences.edit().putBoolean("auto_answer", enabled).apply()
                             }
                         })
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("CHAMADAS PERDIDAS", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(callLogStatus, color = SoftText, fontSize = 10.sp)
+                        }
+                        TextButton(onClick = {
+                            val activity = context as? Activity
+                            if (activity != null && activity.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
+                                activity.requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 4104)
+                                callLogStatus = "Autoriza o acesso ao histórico e toca novamente em Actualizar."
+                            } else {
+                                missedCalls = loadMissedCalls(context)
+                                callLogStatus = if (missedCalls.isEmpty()) "Não há chamadas perdidas registadas." else "${missedCalls.size} chamada(s) perdida(s)."
+                            }
+                        }) { Text("Actualizar", color = Accent) }
+                    }
+                    if (missedCalls.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        missedCalls.take(5).forEach { call ->
+                            Text((if (call.name.isNotBlank()) call.name + " • " else "") + call.number, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(call.date, color = SoftText, fontSize = 10.sp)
+                            Spacer(modifier = Modifier.height(5.dp))
+                        }
                     }
                 }
             }
