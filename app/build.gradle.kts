@@ -8,6 +8,17 @@ android {
     namespace = "com.genio.assistant"
     compileSdk = 35
 
+    flavorDimensions += "distribution"
+
+    productFlavors {
+        create("standard") { dimension = "distribution" }
+        create("safeTest") {
+            dimension = "distribution"
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
+    }
+
     defaultConfig {
         applicationId = "com.genio.assistant"
         minSdk = 26
