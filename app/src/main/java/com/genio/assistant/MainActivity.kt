@@ -607,7 +607,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                             Text("O GENIO atende chamadas recebidas quando esta opção estiver ligada.", color = SoftText, fontSize = 10.sp)
                         }
                         Switch(checked = autoAnswer, onCheckedChange = { enabled ->
-                            val activity = context as? Activity
+                            val activity = findActivity(context)
                             if (enabled && activity != null && activity.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
                                 activity.requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), 4102)
                                 callRoleStatus = "Autoriza a permissão de atender chamadas e volta a activar esta opção."
@@ -628,7 +628,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                             Text(callLogStatus, color = SoftText, fontSize = 10.sp)
                         }
                         TextButton(onClick = {
-                            val activity = context as? Activity
+                            val activity = findActivity(context)
                             if (activity != null && activity.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
                                 activity.requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 4104)
                                 callLogStatus = "Autoriza o acesso ao histórico e toca novamente em Actualizar."
@@ -676,7 +676,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
             ) {
                 Button(
                     onClick = {
-                        val activity = context as? Activity
+                        val activity = findActivity(context)
                         if (activity == null) {
                             status = "Não foi possível iniciar o microfone."
                         } else if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -700,7 +700,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                                     if (!spoken.isNullOrBlank()) {
                                         if (spoken.lowercase(Locale.ROOT).contains("atender")) {
-                                            val currentActivity = context as? Activity
+                                            val currentActivity = findActivity(context)
                                             if (currentActivity != null && currentActivity.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
                                                 currentActivity.requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), 4102)
                                                 status = "Autoriza a permissão de chamadas e repete o comando."
@@ -717,7 +717,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                             if (mediaResult != null) {
                                                 status = mediaResult
                                                 val audioPermission = if (android.os.Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else Manifest.permission.READ_EXTERNAL_STORAGE
-                                                val permissionActivity = context as? Activity
+                                                val permissionActivity = findActivity(context)
                                                 if (mediaResult.startsWith("Preciso de autorização") && permissionActivity != null) {
                                                     permissionActivity.requestPermissions(arrayOf(audioPermission), 4105)
                                                 }
