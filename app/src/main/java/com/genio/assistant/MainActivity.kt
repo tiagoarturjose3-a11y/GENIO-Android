@@ -15,6 +15,7 @@ import java.util.Date
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import java.util.Locale
 import android.content.Intent
 import android.net.Uri
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -386,6 +388,20 @@ private fun AuthField(
 @Composable
 private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
     val context = LocalContext.current
+    var speechOutput by remember { mutableStateOf<TextToSpeech?>(null) }
+    DisposableEffect(context) {
+        val engine = TextToSpeech(context) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                engineLanguage(speechOutput)
+            }
+        }
+        speechOutput = engine
+        onDispose {
+            engine.stop()
+            engine.shutdown()
+            speechOutput = null
+        }
+    }
     val preferences = remember { context.getSharedPreferences("genio_settings", Context.MODE_PRIVATE) }
     var autoAnswer by remember { mutableStateOf(preferences.getBoolean("auto_answer", false)) }
     var callRoleStatus by remember { mutableStateOf("Identificação de chamadas ainda não activada.") }
@@ -553,6 +569,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                             val mediaResult = runVoiceMediaCommand(context, spoken)
                                             if (mediaResult != null) {
                                                 status = mediaResult
+                                                speechOutput?.speak(mediaResult, TextToSpeech.QUEUE_FLUSH, null, "genio-command")
                                             } else {
                                                 draft = spoken
                                                 status = "Voz convertida em texto. Carrega em enviar."
@@ -603,6 +620,7 @@ private fun ChatScreen(accessToken: String, onSignOut: () -> Unit) {
                                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                                         conversationId = result.conversationId
                                         messages.add(ChatMessage(result.reply, false))
+                                        speechOutput?.speak(result.reply, TextToSpeech.QUEUE_FLUSH, null, "genio-reply")
                                         status = "Resposta recebida e conversa guardada."
                                         busy = false
                                     }
