@@ -46,11 +46,10 @@ object SupabaseApi {
 
     fun requestPasswordReset(email: String): String {
         request(
-            path = "/auth/v1/recover",
+            path = "/auth/v1/recover?redirect_to=genio%3A%2F%2Fauth-callback",
             method = "POST",
             body = JSONObject()
                 .put("email", email)
-                .put("redirect_to", "genio://auth-callback")
         )
         return "Se o endereço estiver registado, receberás um email com instruções para recuperar a conta."
     }
